@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>gohary 3D Space Portfolio</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #000; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        canvas { display: block; width: 100vw; height: 100vh; outline: none; }
+        
+        #content-overlay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            text-align: center;
+            opacity: 0;
+            z-index: 10;
+            background: rgba(10, 10, 20, 0.9);
+            padding: 50px;
+            border-radius: 20px;
+            border: 1px solid rgba(0, 210, 255, 0.5);
+            box-shadow: 0 0 50px rgba(0, 210, 255, 0.2);
+            max-width: 600px;
+            width: 80%;
+            display: none;
+            backdrop-filter: blur(5px);
+        }
+
+        h1 { color: #00d2ff; margin-bottom: 15px; text-shadow: 0 0 15px #00d2ff; font-size: 3rem; }
+        p { font-size: 1.3rem; line-height: 1.8; color: #e0e0e0; }
+        
+        #back-btn {
+            margin-top: 30px;
+            padding: 15px 40px;
+            background: linear-gradient(90deg, #ff0055, #ff5500);
+            border: none;
+            color: white;
+            font-size: 1.1rem;
+            font-weight: bold;
+            cursor: pointer;
+            border-radius: 50px;
+            pointer-events: auto;
+            transition: all 0.3s ease;
+            box-shadow: 0 0 20px rgba(255, 0, 85, 0.4);
+        }
+
+        #back-btn:hover {
+            transform: scale(1.1);
+            box-shadow: 0 0 30px rgba(255, 0, 85, 0.8);
+        }
+
+        #instructions {
+            position: absolute;
+            bottom: 30px;
+            right: 30px;
+            color: rgba(255,255,255,0.6);
+            pointer-events: none;
+            z-index: 5;
+            font-size: 1rem;
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="content-overlay">
+        <h1 id="title">عنوان</h1>
+        <p id="description">وصف</p>
+        <button id="back-btn">رجوع للفضاء</button>
+    </div>
+
+    <div id="instructions">اضغط على الكواكب للاستكشاف</div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.9.1/gsap.min.js"></script>
+
+    <script>
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x000000, 0.0015);
+
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.z = 70;
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        document.body.appendChild(renderer.domElement);
+
+        const ambientLight = new THREE.AmbientLight(0x555555);
+        scene.add(ambientLight);
+        
+        const sunLight = new THREE.PointLight(0xffffff, 1.5, 300);
+        sunLight.position.set(100, 50, 50);
+        scene.add(sunLight);
+
+        const starGeo = new THREE.BufferGeometry();
+        const starCount = 8000;
+        const starPos = new Float32Array(starCount * 3);
+        for(let i=0; i<starCount*3; i++) {
+            starPos[i] = (Math.random() - 0.5) * 600;
+        }
+        starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+        const starMat = new THREE.PointsMaterial({ size: 0.2, color: 0xffffff, transparent: true, opacity: 0.8 });
+        const stars = new THREE.Points(starGeo, starMat);
+        scene.add(stars);
+
+        const planets = [];
+        const planetGroup = new THREE.Group();
+        scene.add(planetGroup);
+
+        function createPlanet(size, color, x, y, z, name, desc) {
+            const geometry = new THREE.SphereGeometry(size, 64, 64);
+            const material = new THREE.MeshStandardMaterial({ 
+                color: color, 
+                roughness: 0.6,
+                metalness: 0.4,
+                emissive: color,
+                emissiveIntensity: 0.2
+            });
+            const planet = new THREE.Mesh(geometry, material);
+            planet.position.set(x, y, z);
+            
+            const glowGeo = new THREE.SphereGeometry(size + 1, 32, 32);
+            const glowMat = new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0.1, side: THREE.BackSide });
+            const glow = new THREE.Mesh(glowGeo, glowMat);
+            planet.add(glow);
+
+            planet.userData = { name: name, desc: desc, originalPos: {x, y, z} };
+            planetGroup.add(planet);
+            planets.push(planet);
+        }
+
+        createPlanet(8, 0xff0055, -30, 10, 0, "About Me", "أنا مصمم ومطور ويب. أحول الأكواد المعقدة إلى واجهات بسيطة وجميلة.");
+        createPlanet(10, 0x00d2ff, 25, -10, 10, "Projects", "تصفح مشاريعي: متاجر إلكترونية، وتطبيقات تفاعلية.");
+        createPlanet(7, 0x00ff00, -5, 25, -10, "Contact", "هل لديك فكرة مشروع؟ تواصل معي لنتحدث في التفاصيل.");
+        
+
+        const meteors = [];
+        
+        function createMeteor() {
+            const geometry = new THREE.CylinderGeometry(0, 0.1, 25, 8); 
+            
+            geometry.rotateZ(Math.PI / 2);
+            
+            const material = new THREE.MeshBasicMaterial({ 
+                color: 0xaaddff, 
+                transparent: true, 
+                opacity: 0.6 
+            });
+            
+            const meteor = new THREE.Mesh(geometry, material);
+            resetMeteor(meteor);
+            scene.add(meteor);
+            meteors.push(meteor);
+        }
+
+        function resetMeteor(meteor) {
+
+            meteor.position.x = -150 - Math.random() * 100; 
+            meteor.position.y = (Math.random() - 0.5) * 80;
+            meteor.position.z = (Math.random() - 0.5) * 60; 
+            
+            meteor.userData = { 
+                speed: 0.5 + Math.random() * 1.5,
+                angle: (Math.random() - 0.5) * 0.1 
+            };
+            
+            meteor.rotation.z = meteor.userData.angle;
+        }
+
+        for(let i=0; i<15; i++) createMeteor();
+
+
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+        let currentTarget = null;
+        let isAnimating = false;
+
+        window.addEventListener('mousemove', (event) => {
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+        });
+
+        window.addEventListener('click', () => {
+            if (currentTarget || isAnimating) return;
+
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(planets);
+
+            if (intersects.length > 0) {
+                focusOnPlanet(intersects[0].object);
+            }
+        });
+
+        const uiOverlay = document.getElementById('content-overlay');
+        const uiTitle = document.getElementById('title');
+        const uiDesc = document.getElementById('description');
+        const backBtn = document.getElementById('back-btn');
+
+        function focusOnPlanet(planet) {
+            currentTarget = planet;
+            isAnimating = true;
+
+            uiTitle.innerText = planet.userData.name;
+            uiDesc.innerText = planet.userData.desc;
+
+            const offsetZ = planet.geometry.parameters.radius * 2.5; 
+
+            gsap.to(camera.position, {
+                x: planet.position.x,
+                y: planet.position.y,
+                z: planet.position.z + offsetZ,
+                duration: 2,
+                ease: "power2.inOut",
+                onUpdate: () => camera.lookAt(planet.position),
+                onComplete: () => {
+                    isAnimating = false;
+                    uiOverlay.style.display = 'block';
+                    gsap.to(uiOverlay, { opacity: 1, duration: 0.5 });
+                }
+            });
+        }
+
+        backBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (isAnimating) return;
+            isAnimating = true;
+
+            gsap.to(uiOverlay, { 
+                opacity: 0, 
+                duration: 0.3, 
+                onComplete: () => {
+                    uiOverlay.style.display = 'none';
+                    gsap.to(camera.position, {
+                        x: 0, y: 0, z: 70,
+                        duration: 1.5,
+                        ease: "power2.inOut",
+                        onUpdate: () => camera.lookAt(0, 0, 0),
+                        onComplete: () => {
+                            currentTarget = null;
+                            isAnimating = false;
+                        }
+                    });
+                }
+            });
+        });
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            planets.forEach(p => {
+                p.rotation.y += 0.002;
+            });
+
+            meteors.forEach(m => {
+                m.position.x += m.userData.speed; 
+                m.position.y -= m.userData.angle; 
+                
+                if(m.position.x > 150) {
+                    resetMeteor(m);
+                }
+            });
+
+            stars.rotation.y += 0.0001;
+
+            if(!currentTarget && !isAnimating) {
+                camera.position.x += (mouse.x * 2 - camera.position.x) * 0.05;
+                camera.position.y += (mouse.y * 2 - camera.position.y) * 0.05;
+                camera.lookAt(0, 0, 0);
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+    </script>
+</body>
+</html>
